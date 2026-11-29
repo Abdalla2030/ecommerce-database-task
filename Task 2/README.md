@@ -23,22 +23,30 @@ Note on the Schema
 The current schema (Task 1) has no author/seller column in the Product table, so the solution below relies on same category only, while excluding purchased products.
 
 ```sql
-SELECT rec.*
-FROM Product rec
-WHERE rec.category_id IN (
-        SELECT p.category_id
-        FROM Order_details od
-        JOIN Orders o      ON od.order_id = o.order_id
-        JOIN Customer c    ON o.customer_id = c.customer_id
-        JOIN Product p     ON od.product_id = p.product_id
-        WHERE c.customer_id = 10
+SELECT p.product_id,
+       p.name,
+       p.category_id,
+       SUM(od.quantity) AS total_sold
+FROM Product p
+JOIN Order_details od ON od.product_id = p.product_id
+WHERE p.category_id IN (
+        SELECT p2.category_id
+        FROM Product p2
+        WHERE p2.product_id IN (
+            SELECT od2.product_id
+            FROM Order_details od2
+            JOIN Orders o2 ON o2.order_id = od2.order_id
+            WHERE o2.customer_id = 10
+        )
       )
-  AND rec.product_id NOT IN (
-        SELECT od.product_id
-        FROM Order_details od
-        JOIN Orders o ON od.order_id = o.order_id
-        WHERE o.customer_id = 10
-      );
+  AND p.product_id NOT IN (
+        SELECT od3.product_id
+        FROM Order_details od3
+        JOIN Orders o3 ON o3.order_id = od3.order_id
+        WHERE o3.customer_id = 10
+      )
+GROUP BY p.product_id, p.name, p.category_id
+ORDER BY total_sold DESC;
 ```
 
 ### Solution 2 - Schema Update
@@ -52,13 +60,28 @@ ADD COLUMN vendor_id INT;
 ```
 
 ```sql
-SELECT rec.*
-FROM Product rec
-JOIN Product purchased
-  ON purchased.category_id = rec.category_id
- AND purchased.vendor_id   = rec.vendor_id
-JOIN Order_details od ON od.product_id = purchased.product_id
-JOIN Orders o         ON o.order_id = od.order_id
-WHERE o.customer_id = 10
-  AND rec.product_id <> purchased.product_id;
+SELECT p.product_id,
+       p.name,
+       p.category_id,
+       p.vendor_id,
+       SUM(od.quantity) AS total_sold
+FROM Product p
+JOIN Order_details od ON od.product_id = p.product_id
+WHERE EXISTS (
+        SELECT 1
+        FROM Order_details od2
+        JOIN Orders o2   ON o2.order_id = od2.order_id
+        JOIN Product p2  ON p2.product_id = od2.product_id
+        WHERE o2.customer_id = 10
+          AND p2.category_id = p.category_id
+          AND p2.vendor_id   = p.vendor_id
+      )
+  AND p.product_id NOT IN (
+        SELECT od3.product_id
+        FROM Order_details od3
+        JOIN Orders o3 ON o3.order_id = od3.order_id
+        WHERE o3.customer_id = 10
+      )
+GROUP BY p.product_id, p.name, p.category_id, p.vendor_id
+ORDER BY total_sold DESC;
 ```
